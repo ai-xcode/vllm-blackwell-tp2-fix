@@ -1,0 +1,20 @@
+# benchmark output
+/tmp/r*.json
+*.log
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# editor / OS
+.vscode/
+.idea/
+.DS_Store
+
+# weights / large files (you should not commit these)
+*.safetensors
+*.bin
+*.pt
+*.gguf

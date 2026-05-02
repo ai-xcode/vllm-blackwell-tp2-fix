@@ -1,0 +1,54 @@
+#!/bin/bash
+# Example: vLLM TP=2 launcher for RTX PRO 6000 Blackwell (PCIe-only).
+#
+# Copy this to start_coder_tp2.sh, set the four env vars below, and run.
+#
+# This is a working template — the two flags marked "Blackwell PCIe TP>1 fix"
+# are the difference between "deadlocks forever" and "loads in 60 seconds"
+# on this hardware. Don't drop them.
+
+# ─── EDIT THESE FOUR LINES ────────────────────────────────────────────────────
+VLLM_VENV="${HOME}/vllm_env"                          # path to your vLLM venv
+MODEL="${HOME}/models/Qwen3-Coder-Next-INT4"          # path to local model dir
+QUANT="gptq_marlin"                                    # or "fp8", "awq", etc.
+PORT=8004                                              # local serving port
+# ──────────────────────────────────────────────────────────────────────────────
+
+[ -d "$MODEL" ]            || { echo "Model not found: $MODEL"; exit 1; }
+[ -f "$VLLM_VENV/bin/activate" ] || { echo "venv not found: $VLLM_VENV"; exit 1; }
+source "$VLLM_VENV/bin/activate"
+
+export CUDA_VISIBLE_DEVICES=0,1
+export HF_HUB_OFFLINE=1
+export VLLM_LOGGING_LEVEL=INFO
+
+# ─── Blackwell PCIe TP>1 fix #1 ───────────────────────────────────────────────
+# NCCL hangs on its first cross-GPU collective right after pynccl init on
+# Blackwell PCIe systems without NVLink. Forcing SHM transport bypasses it.
+export NCCL_P2P_DISABLE=1
+# ──────────────────────────────────────────────────────────────────────────────
+
+echo "Launching $(basename "$MODEL") on TP=2 → http://localhost:${PORT}/v1"
+
+vllm serve "$MODEL" \
+    --tensor-parallel-size 2 \
+    --disable-custom-all-reduce \
+    --quantization "$QUANT" \
+    --dtype bfloat16 \
+    --max-model-len 8192 \
+    --max-num-seqs 16 \
+    --gpu-memory-utilization 0.30 \
+    --enable-chunked-prefill \
+    --trust-remote-code \
+    --port "$PORT" --host 0.0.0.0
+# ─── Blackwell PCIe TP>1 fix #2 ───────────────────────────────────────────────
+# --disable-custom-all-reduce avoids the second deadlock at CUDA graph
+# registration. Without it, weights load fine but the engine then hangs on
+# "Registering N cuda graph addresses" with GPUs at 0% util forever.
+# ──────────────────────────────────────────────────────────────────────────────
+#
+# Notes on --gpu-memory-utilization 0.30:
+#   For an 80B INT4 model (~46 GB total weights → 23 GB / rank) on a 97 GB
+#   card, 0.30 leaves ~6 GB / rank for KV cache. Adjust if your model size
+#   differs. Check the startup log for "Available KV cache memory: X GiB" —
+#   if X is negative, raise utilization.
