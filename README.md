@@ -12,6 +12,11 @@ Tracks upstream issue [vllm-project/vllm#33041](https://github.com/vllm-project/
 which was closed without an in-tree fix. The workaround here is environmental
 (NCCL transport flag + a `vllm serve` flag); no patches to vLLM source.
 
+Sibling repo: [`vllm-blackwell-nvfp4`](https://github.com/ai-xcode/vllm-blackwell-nvfp4)
+— NVFP4 conversion + serve workflow for the same hardware class
+(curand_kernel.h fix for CUDA 13, NiceGUI conversion UI, benched throughput
+on Qwen3-4B / 14B and DeepSeek-R1-Distill-14B).
+
 ## TL;DR — the fix
 
 Two flags. Add both whenever you launch vLLM with TP > 1 on this hardware:
